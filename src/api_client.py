@@ -455,36 +455,69 @@ class TogetherAIClient:
 
         return final
 
+    # System prompt template for combine mode
+    COMBINE_SYSTEM_PROMPT = """This image is a composite/collage of multiple reference images arranged in a grid or layout.
+Your task is to use these reference images as inspiration and context to generate a NEW cohesive single image.
+
+Instructions:
+- Analyze all the reference images in the composite
+- Extract the key visual elements, styles, subjects, and themes from each reference
+- Create a new unified image that incorporates or blends these elements based on the user's prompt
+- The output should be a single coherent image, NOT a collage or grid
+
+User's prompt: {user_prompt}
+
+Generate a new image that fulfills the user's request while drawing inspiration from all the reference images shown."""
+
     def combine_and_edit(
         self,
         images: List[Union[str, Path, Image.Image]],
         edit_prompt: str,
         layout: str = "grid",
-        gap: int = 10,
+        gap: int = 0,
         background_color: str = "white",
         steps: int = 28,
         seed: Optional[int] = None,
         output_dir: str = "outputs/api",
         save: bool = True,
+        use_system_prompt: bool = True,
     ) -> List[Image.Image]:
         """
-        Combine multiple images and then apply AI editing to blend/harmonize.
+        Combine multiple images and then use AI to generate a new image based on them.
+
+        Since Together AI doesn't support multiple image inputs, this method:
+        1. Combines all input images into a single composite image
+        2. Uses a system prompt to instruct the AI that this is a reference composite
+        3. Generates a new cohesive image based on the references + user prompt
 
         Args:
-            images: List of images to combine
-            edit_prompt: Prompt for AI editing (e.g., "blend seamlessly", "make cohesive")
-            layout: Layout style (grid, horizontal, vertical, etc.)
-            gap: Gap between images
-            background_color: Background color
-            steps: Number of inference steps for editing
-            seed: Random seed
+            images: List of images to use as references (2-9 images)
+            edit_prompt: User's prompt describing what to generate
+            layout: Layout style for combining references:
+                - "grid": Auto grid (2x2, 3x3, etc.)
+                - "horizontal": Side by side
+                - "vertical": Stacked vertically
+                - "2x2", "2x3", "3x2", "3x3": Specific grid
+            gap: Gap between images in pixels (default: 0 for seamless)
+            background_color: Background color ("white", "black", "transparent")
+            steps: Number of inference steps for generation
+            seed: Random seed for reproducibility
             output_dir: Directory to save output
             save: Whether to save images
+            use_system_prompt: Whether to use the system prompt template (default: True)
 
         Returns:
-            List containing the edited combined image
+            List containing the generated image
+
+        Example:
+            # Combine style reference + subject reference to generate new image
+            images = ["style_ref.jpg", "subject_ref.jpg"]
+            result = client.combine_and_edit(
+                images=images,
+                edit_prompt="Create a portrait in this artistic style"
+            )
         """
-        # First combine
+        # First combine all reference images
         combined = self.combine_images(
             images=images,
             layout=layout,
@@ -494,18 +527,26 @@ class TogetherAIClient:
             save=False,  # Don't save intermediate
         )
 
-        # Then edit
-        print(f"[Combine+Edit] Applying edit: {edit_prompt[:50]}...")
-        edited = self.edit_image(
+        # Build the final prompt
+        if use_system_prompt:
+            final_prompt = self.COMBINE_SYSTEM_PROMPT.format(user_prompt=edit_prompt)
+        else:
+            final_prompt = edit_prompt
+
+        print(f"[Combine+Generate] Reference images: {len(images)}")
+        print(f"[Combine+Generate] User prompt: {edit_prompt[:60]}...")
+
+        # Use edit_image to generate based on the combined reference
+        result = self.edit_image(
             image=combined,
-            prompt=edit_prompt,
+            prompt=final_prompt,
             steps=steps,
             seed=seed,
             output_dir=output_dir,
             save=save,
         )
 
-        return edited
+        return result
 
 
 # =============================================================================
