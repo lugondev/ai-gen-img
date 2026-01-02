@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  # API Mode - No GPU required, uses cloud APIs
+  api:
+    build:
+      context: .
+      target: api-mode
+    container_name: qwen-image-api
+    volumes:
+      - ./outputs:/app/outputs
+      - ./.env:/app/.env:ro
+    environment:
+      - TOGETHER_API_KEY=${TOGETHER_API_KEY:-}
+    command: python src/cli.py --help
+
+  # GPU Mode - Requires NVIDIA GPU with 24GB+ VRAM
+  gpu:
+    build:
+      context: .
+      target: gpu-mode
+    container_name: qwen-image-gpu
+    runtime: nvidia
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    volumes:
+      - ./outputs:/app/outputs
+      - ./models:/app/.cache/huggingface
+      - ./.env:/app/.env:ro
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - HF_HOME=/app/.cache/huggingface
+    command: python src/cli.py --help
+
+  # WebUI Mode - GPU + Gradio web interface
+  webui:
+    build:
+      context: .
+      target: webui-mode
+    container_name: qwen-image-webui
+    runtime: nvidia
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    ports:
+      - "7860:7860"
+    volumes:
+      - ./outputs:/app/outputs
+      - ./models:/app/.cache/huggingface
+      - ./.env:/app/.env:ro
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - HF_HOME=/app/.cache/huggingface
+      - GRADIO_SERVER_NAME=0.0.0.0
+    command: python src/webui.py
