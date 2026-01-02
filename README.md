@@ -233,6 +233,145 @@ images = client.generate("A futuristic city at night")
 | Vast.ai | RTX 3090/4090 | ~$0.3/hour | vast.ai |
 | Lambda Labs | A100 | ~$1.1/hour | lambdalabs.com |
 
+## Deployment
+
+### Quick Deploy with Script
+
+```bash
+# Check prerequisites
+./deploy.sh check
+
+# Run locally with Docker
+./deploy.sh run
+
+# Build and push to GitHub Container Registry
+./deploy.sh push
+
+# Deploy to Coolify (auto builds and pushes)
+./deploy.sh deploy
+```
+
+### Deploy to Coolify (Step by Step)
+
+#### Prerequisites
+
+1. **Docker** with buildx support
+2. **GitHub CLI** (`gh`) - for pushing to ghcr.io
+3. **Coolify CLI** - for deployment
+
+```bash
+# Install GitHub CLI (macOS)
+brew install gh
+
+# Install Coolify CLI
+go install github.com/coollabsio/coolify-cli@latest
+
+# Or download from releases
+# https://github.com/coollabsio/coolify-cli/releases
+```
+
+#### Step 1: Configure Coolify CLI
+
+```bash
+# Create context for your Coolify instance
+coolify context create \
+  --name myserver \
+  --fqdn https://your-coolify.example.com \
+  --token YOUR_API_TOKEN \
+  --default
+
+# Verify connection
+coolify server list
+```
+
+#### Step 2: Build and Push Docker Image
+
+```bash
+# Login to GitHub Container Registry
+gh auth login
+gh auth refresh -h github.com -s write:packages
+
+# Build and push for linux/amd64
+gh auth token | docker login ghcr.io -u YOUR_GITHUB_USERNAME --password-stdin
+
+docker buildx build \
+  --platform linux/amd64 \
+  --target api-mode \
+  -t ghcr.io/YOUR_GITHUB_USERNAME/ai-gen-img:latest \
+  --push .
+
+# Make package public (required for Coolify to pull)
+# Go to: https://github.com/users/YOUR_USERNAME/packages/container/package/ai-gen-img/settings
+# Change visibility to Public
+```
+
+#### Step 3: Deploy to Coolify
+
+```bash
+# Get server and project UUIDs
+coolify server list
+coolify project list
+
+# Create application
+coolify app create dockerimage \
+  --server-uuid YOUR_SERVER_UUID \
+  --project-uuid YOUR_PROJECT_UUID \
+  --environment-name production \
+  --name "ai-gen-img" \
+  --docker-registry-image-name "ghcr.io/YOUR_GITHUB_USERNAME/ai-gen-img" \
+  --docker-registry-image-tag "latest" \
+  --ports-exposes 7860 \
+  --instant-deploy
+
+# Get app UUID and URL
+coolify app list
+```
+
+#### Step 4: Set Environment Variables
+
+```bash
+# Set Together AI API key
+coolify app env create APP_UUID --key TOGETHER_API_KEY --value "your_api_key"
+
+# Restart to apply
+coolify app restart APP_UUID
+```
+
+### Docker Compose (Local)
+
+```bash
+# Run with docker-compose
+docker-compose up api
+
+# Or run directly
+docker run -p 7860:7860 \
+  -e TOGETHER_API_KEY=your_key \
+  ghcr.io/lugondev/ai-gen-img:latest
+```
+
+### Environment Variables
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `TOGETHER_API_KEY` | No* | Together AI API key for image generation |
+| `DASHSCOPE_API_KEY` | No* | Alternative: Alibaba DashScope API key |
+| `GRADIO_SERVER_NAME` | No | Server bind address (default: 0.0.0.0) |
+
+*Users can also enter API key directly in the WebUI Settings tab.
+
+### Updating Deployment
+
+```bash
+# Rebuild and push new image
+./deploy.sh push
+
+# Restart app on Coolify
+coolify app restart APP_UUID
+
+# Or use deploy script
+./deploy.sh deploy
+```
+
 ## Credits
 
 - [Qwen-Image](https://github.com/QwenLM/Qwen-Image) by Alibaba QwenLM team
